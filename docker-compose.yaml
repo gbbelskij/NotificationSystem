@@ -5,13 +5,13 @@ services:
     environment:
       POSTGRES_USER: pguser
       POSTGRES_PASSWORD: pgpassword
-      POSTGRES_DB: pgdb
+      POSTGRES_DB: notificationdb
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pguser -d pgdb"]
+      test: ["CMD-SHELL", "pg_isready -U pguser -d notificationdb"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -83,7 +83,7 @@ services:
       
       # Создаем топики
       echo 'Creating Kafka topics...'
-      kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic notidications-topic --replication-factor 1 --partitions 3
+      kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic notifications-topic --replication-factor 1 --partitions 3
       
       
       # Проверяем созданные топики
@@ -102,20 +102,20 @@ services:
       - KAFKA_CLUSTERS_0_NAME=local
       - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092
 
-  # app:
-  #   build: .
-  #   depends_on:  # Ждёт успешного завершения migrate
-  #     db:
-  #       condition: service_healthy
-  #     redis:
-  #       condition: service_healthy
-  #   environment:
-  #     CONFIG_PATH: /app/config/local.yaml  # Измените на абсолютный путь в контейнере
-  #     POSTGRES_CONN_STRING: postgres://pguser:pgpassword@db:5432/pgdb?sslmode=disable
-  #   ports:
-  #     - "8080:8080"
-  #   stop_grace_period: 15s  # Даёт 15 секунд на graceful shutdown (увеличьте, если нужно)
-  #   restart: "no"
+  app:
+    build: .
+    depends_on:  # Ждёт успешного завершения migrate
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      CONFIG_PATH: /app/config/local.yaml  # Измените на абсолютный путь в контейнере
+      POSTGRES_CONN_STRING: postgres://pguser:pgpassword@db:5432/notificationdb?sslmode=disable
+    ports:
+      - "8080:8080"
+    stop_grace_period: 15s  # Даёт 15 секунд на graceful shutdown (увеличьте, если нужно)
+    restart: "no"
 
 volumes:
   kafka_data:
