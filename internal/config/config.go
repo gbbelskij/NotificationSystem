@@ -12,6 +12,7 @@ type Config struct {
 	PostgresConnString string `yaml:"postgres_conn_string" env:"POSTGRES_CONN_STRING" env-required:"true"`
 	RedisAddress       string `yaml:"redis_address" env:"REDIS_ADDRESS" env-required:"true"`
 	JWTSecret          string `yaml:"jwt_secret" env:"JWT_SECRET" env-required:"true"`
+	BotToken           string `yaml:"bot_token"`
 	HTTPServer         `yaml:"http_server"`
 	Kafka              `yaml:"kafka"`
 }

@@ -6,6 +6,11 @@ RUN go build -o server cmd/notification/main.go
 
 FROM debian:stable-slim
 
+# Устанавливаем ca-certificates и обновляем систему
+RUN apt-get update && \
+    apt-get install -y ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
 # Создаём непривилегированного пользователя
 RUN useradd -m -u 1000 appuser
 

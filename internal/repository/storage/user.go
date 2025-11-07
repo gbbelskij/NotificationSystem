@@ -71,3 +71,19 @@ func (s *Storage) GetUser(ctx context.Context, email string) (domain.User, error
 		return user, nil
 	}
 }
+
+func (s *Storage) GetChatId(ctx context.Context, userId string) (string, error) {
+	const op = "repository.storage.GetChatId"
+
+	var chatId string
+	err := s.conn.QueryRow(
+		ctx,
+		`SELECT telegram_chat_id FROM users WHERE user_id = $1`,
+		userId,
+	).Scan(&chatId)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", op, err)
+	}
+
+	return chatId, nil
+}

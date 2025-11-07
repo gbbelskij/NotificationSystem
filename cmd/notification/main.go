@@ -12,6 +12,7 @@ import (
 	mykafka "notification/internal/kafka"
 	"notification/internal/logger"
 	"notification/internal/repository/storage"
+	"notification/internal/service"
 	"os"
 	"os/signal"
 	"syscall"
@@ -40,7 +41,6 @@ func main() {
 		os.Exit(1)
 	}
 	defer storage.Close()
-
 	log.Info("database started successfully")
 
 	rdb := redis.NewClient(&redis.Options{
@@ -63,6 +63,12 @@ func main() {
 	}
 	defer consumer.Close()
 
+	tg_client, err := service.NewClient(cfg.BotToken)
+	if err != nil {
+		log.Error("Failed to create tg client", logger.Err(err))
+		os.Exit(1)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -74,7 +80,7 @@ func main() {
 		cancel()
 	}()
 
-	go consumer.ReadMessages(ctx)
+	go consumer.ReadMessages(ctx, tg_client, storage)
 
 	router := gin.Default()
 
@@ -95,7 +101,6 @@ func main() {
 		Handler: router,
 	}
 
-	// Канал для ошибок из горутины сервера
 	serverErrors := make(chan error, 1)
 
 	go func() {

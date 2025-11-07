@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"notification/internal/repository/storage"
+	"notification/internal/service"
+	"strconv"
 	"time"
 
 	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
@@ -33,7 +36,7 @@ func NewConsumer(brokers string, groupID string, topics []string) (*Consumer, er
 	return &Consumer{consumer: c}, nil
 }
 
-func (c *Consumer) ReadMessages(ctx context.Context) {
+func (c *Consumer) ReadMessages(ctx context.Context, tg_client *service.Client, storage *storage.Storage) {
 	log.Println("Starting to consume messages...")
 
 	for {
@@ -51,12 +54,16 @@ func (c *Consumer) ReadMessages(ctx context.Context) {
 				continue
 			}
 
-			c.handleMessage(msg)
+			c.handleMessage(msg, tg_client, storage)
 		}
 	}
 }
 
-func (c *Consumer) handleMessage(msg *kafka.Message) {
+func (c *Consumer) handleMessage(
+	msg *kafka.Message,
+	tg_client *service.Client,
+	storage *storage.Storage,
+) {
 	log.Printf("Received message from topic %s [partition %d] at offset %d\n",
 		*msg.TopicPartition.Topic,
 		msg.TopicPartition.Partition,
@@ -74,6 +81,41 @@ func (c *Consumer) handleMessage(msg *kafka.Message) {
 	log.Printf("Parsed notification: ID=%s, SendTime=%s\n",
 		notification.NotificationID,
 		notification.SendingTime.Format(time.RFC3339))
+
+	if time.Now().Before(notification.SendingTime) {
+		go func() {
+			duration := time.Until(notification.SendingTime)
+			time.Sleep(duration)
+			SendNotification(tg_client, storage, notification)
+		}()
+	} else {
+		SendNotification(tg_client, storage, notification)
+	}
+}
+
+func SendNotification(tg_client *service.Client, storage *storage.Storage, notification NotificationMessage) {
+	full_notification, err := storage.GetNotification(
+		context.Background(),
+		notification.NotificationID,
+	)
+	if err != nil {
+		log.Printf("failed to get notification")
+		return
+	}
+
+	chatId, err := storage.GetChatId(context.Background(), full_notification.UserID.String())
+	if err != nil {
+		log.Printf("failed to get cgat id")
+		return
+	}
+
+	finalChatId, err := strconv.Atoi(chatId)
+	if err != nil {
+		log.Printf("finalChatId")
+		return
+	}
+
+	tg_client.SendMessage(int64(finalChatId), full_notification.Content)
 }
 
 func (c *Consumer) Close() error {

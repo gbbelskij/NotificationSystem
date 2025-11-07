@@ -2,6 +2,7 @@ env: "local" # local, dev, prod
 postgres_conn_string: "postgres://pguser:pgpassword@db:5432/notificationdb?sslmode=disable"
 redis_address: "redis:6379"
 jwt_secret: "very_hard_secret"
+bot_token: "8565303065:AAFY7ujcqZJE0Vm6Z1NOMSBMp-4rfwZuUBI"
 http_server:
   address: "0.0.0.0:8080"
 kafka:
