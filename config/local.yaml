@@ -6,6 +6,6 @@ http_server:
   address: "0.0.0.0:8080"
 kafka:
   brokers:
-    - "localhost:9092"  # Для локальной разработки
+    - "kafka:9092"  # Для локальной разработки
   topic: "notifications-topic"  # Как в вашем kafka-init
   group_id: "notification-service"

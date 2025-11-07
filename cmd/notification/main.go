@@ -5,10 +5,11 @@ import (
 	"log/slog"
 	"net/http"
 	"notification/internal/config"
+	addNotification "notification/internal/http/handlers/add-notification"
 	"notification/internal/http/handlers/auth"
 	"notification/internal/http/handlers/registration"
 	"notification/internal/http/middlewares"
-	"notification/internal/kafka"
+	mykafka "notification/internal/kafka"
 	"notification/internal/logger"
 	"notification/internal/repository/storage"
 	"os"
@@ -48,34 +49,36 @@ func main() {
 	})
 	defer rdb.Close()
 
-	producer := kafka.NewProducer(cfg.Kafka.Brokers, cfg.Kafka.Topic)
+	producer, err := mykafka.NewProducer(cfg.Brokers[0])
+	if err != nil {
+		log.Error("Failed to create producer", logger.Err(err))
+		os.Exit(1)
+	}
 	defer producer.Close()
-	log.Info("kafka producer initialized",
-		"brokers", cfg.Kafka.Brokers,
-		"topic", cfg.Kafka.Topic)
 
-	consumer := kafka.NewConsumer(cfg.Kafka.Brokers, cfg.Kafka.Topic, cfg.Kafka.GroupID)
+	consumer, err := mykafka.NewConsumer(cfg.Brokers[0], cfg.GroupID, []string{cfg.Topic})
+	if err != nil {
+		log.Error("Failed to create consumer", logger.Err(err))
+		os.Exit(1)
+	}
 	defer consumer.Close()
-	log.Info("kafka consumer initialized",
-		"topic", cfg.Kafka.Topic,
-		"group_id", cfg.Kafka.GroupID)
 
-	// ctx, cancel := context.WithCancel(context.Background())
-	// defer cancel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
-	// go func() {
-	// 	log.Info("starting kafka consumer")
-	// 	notific_handler := kafka_handlers.NewNotificationHandler(log, storage, TopicNotifications)
-	// 	if err := consumer.Consume(ctx, notific_handler.Handle); err != nil {
-	// 		if !errors.Is(err, context.Canceled) {
-	// 			log.Error("kafka consumer error", logger.Err(err))
-	// 		}
-	// 	}
-	// }()
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+
+	go func() {
+		<-sigChan
+		cancel()
+	}()
+
+	go consumer.ReadMessages(ctx)
 
 	router := gin.Default()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
 
 	router.POST("/registration", registration.Handle(ctx, log, storage))
@@ -84,6 +87,7 @@ func main() {
 	protected := router.Group("/protected")
 	{
 		protected.Use(middlewares.JWTAuthMiddleware(cfg.JWTSecret, rdb))
+		protected.POST("/notification", addNotification.Handle(ctx, log, storage, producer, cfg.Topic))
 	}
 
 	srv := &http.Server{

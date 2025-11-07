@@ -1,61 +1,76 @@
-package kafka
+package mykafka
 
 import (
-	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
-	"github.com/segmentio/kafka-go"
+	"github.com/confluentinc/confluent-kafka-go/v2/kafka"
 )
 
 type Producer struct {
-	writer *kafka.Writer
+	producer *kafka.Producer
 }
 
-func NewProducer(brokers []string, topic string) *Producer {
-	writer := &kafka.Writer{
-		Addr:         kafka.TCP(brokers...),
-		Topic:        topic,
-		Balancer:     &kafka.LeastBytes{},
-		BatchSize:    100,
-		BatchTimeout: 10 * time.Millisecond,
-		RequiredAcks: kafka.RequireOne,
-		Compression:  kafka.Snappy,
-	}
-
-	return &Producer{
-		writer: writer,
-	}
+type NotificationMessage struct {
+	NotificationID string    `json:"notification_id"`
+	SendingTime    time.Time `json:"sending_time"`
 }
 
-func (p *Producer) SendMessage(ctx context.Context, key, value []byte) error {
-	const op = "kafka.producer.SendMessage"
-
-	msg := kafka.Message{
-		Key:   key,
-		Value: value,
-		Time:  time.Now(),
-	}
-
-	err := p.writer.WriteMessages(ctx, msg)
+func NewProducer(brokers string) (*Producer, error) {
+	p, err := kafka.NewProducer(&kafka.ConfigMap{
+		"bootstrap.servers": brokers,
+		"client.id":         "my-producer",
+		"acks":              "all",
+	})
 	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return nil, fmt.Errorf("failed to create producer: %w", err)
 	}
 
-	return nil
+	go func() {
+		for e := range p.Events() {
+			switch ev := e.(type) {
+			case *kafka.Message:
+				if ev.TopicPartition.Error != nil {
+					fmt.Printf("Delivery failed: %v\n", ev.TopicPartition.Error)
+				} else {
+					fmt.Printf("Delivered message to topic %s [%d] at offset %v\n",
+						*ev.TopicPartition.Topic, ev.TopicPartition.Partition, ev.TopicPartition.Offset)
+				}
+			}
+		}
+	}()
+
+	return &Producer{producer: p}, nil
 }
 
-func (p *Producer) SendMessages(ctx context.Context, messages []kafka.Message) error {
-	const op = "kafka.consumer.SendMessages"
+func (p *Producer) SendNotification(topic string, notificationID string, sendingTime time.Time) error {
+	msg := NotificationMessage{
+		NotificationID: notificationID,
+		SendingTime:    sendingTime,
+	}
 
-	err := p.writer.WriteMessages(ctx, messages...)
+	jsonValue, err := json.Marshal(msg)
 	if err != nil {
-		return fmt.Errorf("%s: %w", op, err)
+		return fmt.Errorf("failed to marshal message: %w", err)
 	}
 
-	return nil
+	return p.producer.Produce(&kafka.Message{
+		TopicPartition: kafka.TopicPartition{Topic: &topic, Partition: kafka.PartitionAny},
+		Key:            []byte(notificationID),
+		Value:          jsonValue,
+	}, nil)
 }
 
-func (p *Producer) Close() error {
-	return p.writer.Close()
+func (p *Producer) SendMessage(topic string, key, value []byte) error {
+	return p.producer.Produce(&kafka.Message{
+		TopicPartition: kafka.TopicPartition{Topic: &topic, Partition: kafka.PartitionAny},
+		Key:            key,
+		Value:          value,
+	}, nil)
+}
+
+func (p *Producer) Close() {
+	p.producer.Flush(15 * 1000)
+	p.producer.Close()
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"notification/internal/domain"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -59,22 +58,16 @@ func (s *Storage) GetUser(ctx context.Context, email string) (domain.User, error
 	case <-ctx.Done():
 		return domain.User{}, ctx.Err()
 	default:
-		fmt.Println(email)
-		row, err := s.conn.Query(
+		var user domain.User
+		err := s.conn.QueryRow(
 			ctx,
-			`SELECT * FROM users WHERE email = $1`,
+			`SELECT user_id, email, telegram_chat_id, password_hash, updated_at, created_at FROM users WHERE email = $1`,
 			email,
-		)
-		if err != nil {
-			return domain.User{}, fmt.Errorf("%s: %w", op, err)
-		}
-		defer row.Close()
-
-		parsed_user, err := pgx.CollectOneRow(row, pgx.RowToStructByName[domain.User])
+		).Scan(&user.UserID, &user.Email, &user.TelegramChatID, &user.PasswordHash, &user.UpdatedAt, &user.CreatedAt)
 		if err != nil {
 			return domain.User{}, fmt.Errorf("%s: %w", op, err)
 		}
 
-		return parsed_user, nil
+		return user, nil
 	}
 }

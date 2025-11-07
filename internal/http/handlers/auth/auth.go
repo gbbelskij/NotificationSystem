@@ -15,7 +15,7 @@ import (
 
 type Request struct {
 	Email    string `json:"email"`
-	Password string `json:"email"`
+	Password string `json:"password"`
 }
 
 type UserGetter interface {
@@ -32,6 +32,7 @@ func Handle(ctx context.Context, log *slog.Logger, userGetter UserGetter, cfg *c
 			return
 		}
 		log.Info("request decoded successfully")
+		log.Info(req.Email)
 
 		user, err := userGetter.GetUser(ctx, req.Email)
 		if err != nil {
